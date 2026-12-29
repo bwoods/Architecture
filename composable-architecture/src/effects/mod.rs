@@ -1,8 +1,5 @@
 #![doc = include_str!("README.md")]
 
-mod scheduler;
-mod scoped;
-
 pub use crate::effects::scheduler::{Interval, Scheduler, Task};
 use futures::Stream;
 use futures::StreamExt;
@@ -16,6 +13,12 @@ use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
 use std::time::Instant;
+
+mod scheduler;
+mod scoped;
+
+#[cfg(test)]
+mod tests;
 
 pub trait Effects: Clone + Scheduler<Item = Self::Action> + 'static {
     type Action;

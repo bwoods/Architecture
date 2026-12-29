@@ -5,6 +5,9 @@ pub(crate) use reactor::Reason;
 mod reactor;
 mod wait;
 
+#[cfg(test)]
+mod tests;
+
 #[doc = include_str!("README.md")]
 pub struct Store<State: Reducer, Value = State, Event = <State as Reducer>::Action> {
     reactor: Reactor<State, Event, Value>,
