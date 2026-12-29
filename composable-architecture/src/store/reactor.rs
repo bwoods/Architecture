@@ -132,28 +132,29 @@ impl<State: Reducer, T, R> Reactor<State, T, R> {
                         .chain(unpolled.drain(..)); // new (unpolled) tasks
 
                     for id in ids {
-                        let stream = tasks.get_mut(&id).expect("task id");
-                        let waker = other.waker(Reason::Wake(id)); // mimalloc is faster than a BtreeMap lookup…
-                        let mut context = Context::from_waker(&waker);
-                        pin_mut!(stream);
+                        if let Some(stream) = tasks.get_mut(&id) {
+                            let waker = other.waker(Reason::Wake(id)); // mimalloc is faster than a BtreeMap lookup…
+                            let mut context = Context::from_waker(&waker);
+                            pin_mut!(stream);
 
-                        let completed = loop {
-                            match stream.as_mut().poll_next(&mut context) {
-                                Poll::Ready(Some(ControlFlow::Continue(action))) => {
-                                    Self::reduce(&mut state, action, &effects);
+                            let completed = loop {
+                                match stream.as_mut().poll_next(&mut context) {
+                                    Poll::Ready(Some(ControlFlow::Continue(action))) => {
+                                        Self::reduce(&mut state, action, &effects);
+                                    }
+                                    Poll::Ready(Some(ControlFlow::Break(until))) => {
+                                        effects.borrow_mut().timers.push_back((until, id));
+                                        break false;
+                                    }
+                                    Poll::Ready(None) => break true,
+                                    Poll::Pending => break false,
                                 }
-                                Poll::Ready(Some(ControlFlow::Break(until))) => {
-                                    effects.borrow_mut().timers.push_back((until, id));
-                                    break false;
-                                }
-                                Poll::Ready(None) => break true,
-                                Poll::Pending => break false,
+                            };
+
+                            if completed {
+                                tasks.remove(&id);
                             }
                         };
-
-                        if completed {
-                            tasks.remove(&id);
-                        }
                     }
 
                     let mut effects = effects.borrow_mut();

@@ -1,9 +1,8 @@
 use crate::effects::Inner;
-use futures::stream::{AbortHandle, PollNext, abortable, select_with_strategy};
+use futures::stream::{AbortHandle, abortable};
 use futures::{FutureExt, stream};
 use futures::{Stream, future};
 use std::cell::RefCell;
-use std::iter;
 use std::ops::ControlFlow;
 use std::rc::Weak;
 use std::time::{Duration, Instant};
@@ -57,22 +56,26 @@ pub trait Scheduler {
         Self::Item: Clone + 'static,
     {
         let start = self.now();
-        let (mut n, duration) = match interval {
-            Interval::Leading(duration) => (0, duration), // 0 × delay => no initial delay
-            Interval::Trailing(duration) => (1, duration),
+        let (duration, ready) = match interval {
+            Interval::Leading(duration) => (duration, true), // no initial delay
+            Interval::Trailing(duration) => (duration, false),
         };
 
-        let actions = stream::repeat_with(move || ControlFlow::Continue(action.clone()));
-        let delays = stream::iter(iter::from_fn(move || {
-            // if Instant or Duration overflow, the Iterator returns None
-            let instant = start.checked_add(duration.checked_mul(n)?)?;
-            n = n.checked_add(1)?;
+        let stream = stream::unfold(
+            (action.clone(), 1u32, ready), // if Instant or Duration overflow, the stream ends rather than repeating.
+            move |(action, n, ready)| {
+                let item = if ready {
+                    Some((ControlFlow::Continue(action.clone()), (action, n, false)))
+                } else {
+                    duration
+                        .checked_mul(n)
+                        .and_then(|duration| start.checked_add(duration))
+                        .map(|instant| (ControlFlow::Break(instant), (action, n + 1, true)))
+                };
+                future::ready(item)
+            },
+        );
 
-            Some(ControlFlow::Break(instant))
-        }));
-
-        let alternating = |prev: &mut PollNext| prev.toggle();
-        let stream = select_with_strategy(delays, actions, alternating);
         self.schedule_task(stream, Some(start))
     }
 
