@@ -129,8 +129,8 @@ pub trait Scheduler {
 
 #[derive(Debug)]
 pub struct Task {
-    handle: Option<AbortHandle>,
-    when: Option<Instant>,
+    pub(super) handle: Option<AbortHandle>,
+    pub(super) when: Option<Instant>,
 }
 
 impl Task {

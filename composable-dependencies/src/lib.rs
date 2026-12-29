@@ -75,3 +75,6 @@ tuple_impl! { A B C D E F G H I J K L M N O P Q R S T U V W }
 tuple_impl! { A B C D E F G H I J K L M N O P Q R S T U V W X }
 tuple_impl! { A B C D E F G H I J K L M N O P Q R S T U V W X Y }
 // up to 25 dependencies are supported
+
+#[cfg(test)]
+mod tests;
