@@ -4,7 +4,10 @@ use std::ops::DerefMut;
 /// `Reducer`s are responsible for updating a `Store`’s state in response to its `Action`s.
 pub trait Reducer {
     /// All of the possible actions that can be used to modify state.
-    type Action;
+    ///
+    /// `Send` is required, not incidental: `Effects` hands actions to
+    /// [`Sender`][crate::Sender], and a `Store` may move one onto another thread.
+    type Action: Send;
 
     /// Updates the `Reducer`’s state in response to the action received.
     ///

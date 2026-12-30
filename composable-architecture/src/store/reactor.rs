@@ -77,10 +77,14 @@ impl<State: Reducer, T, R> Reactor<State, T, R> {
             .stack_size(Self::STACK_SIZE)
             .name(std::any::type_name::<Self>().into())
             .spawn(move || {
+                // built on this thread, so reaching it costs no `Send`; a handle to it
+                // is only `Send` where the action is, which is `Sender`'s gate
+                let remote = Queue::new(wait.clone());
+
                 let mut state = Box::new(initial());
 
                 let now = Cell::new(Instant::now());
-                let effects = Inner::new(now.get());
+                let effects = Inner::new(now.get(), remote.clone());
 
                 let mut tasks = BTreeMap::<
                     u64, // tasks ids are moved between collections, rather than the tasks themselves
@@ -97,6 +101,11 @@ impl<State: Reducer, T, R> Reactor<State, T, R> {
 
                     for event in events.take() {
                         Self::reduce(&mut state, event.into(), &effects);
+                    }
+
+                    // actions from other threads, after external events and before timers
+                    for action in remote.take() {
+                        Self::reduce(&mut state, action, &effects);
                     }
 
                     // during testing `now` is explicitly controlled (see Reason::Sync)
