@@ -1,6 +1,5 @@
 use crate::effects::Effects;
 use crate::effects::scheduler::{Scheduler, Task};
-use crate::effects::sender::Sender;
 use futures::Future;
 use futures::FutureExt;
 use futures::Stream;
@@ -31,9 +30,16 @@ impl<Parent, Child> Effects for Scoped<Parent, Child>
 where
     <Parent as Effects>::Action: From<Child> + 'static,
     Parent: Effects,
-    Child: 'static + Send,
+    Child: 'static,
 {
     type Action = Child;
+
+    #[inline(always)]
+    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send {
+        let sender = self.0.sender();
+
+        move |event: Child| sender(event.into())
+    }
 
     #[inline(always)]
     fn action(&self, action: impl Into<<Self as Effects>::Action>) {
@@ -99,22 +105,5 @@ where
             }),
             when,
         )
-    }
-}
-
-#[doc(hidden)]
-impl<Parent, Child> Sender for Scoped<Parent, Child>
-where
-    Parent: Sender,
-    Child: 'static + Send,
-    Parent::Event: From<Child>,
-{
-    type Event = Child;
-
-    #[inline(always)]
-    fn sender(self) -> impl Fn(Self::Event) -> Result<(), ()> + Send {
-        let sender = self.0.sender();
-
-        move |event: Child| sender(event.into())
     }
 }

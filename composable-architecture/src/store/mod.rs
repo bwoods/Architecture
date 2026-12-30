@@ -9,21 +9,19 @@ pub(crate) mod wait;
 mod tests;
 
 #[doc = include_str!("README.md")]
-pub struct Store<State: Reducer, Value = State, Event = <State as Reducer>::Action> {
-    reactor: Reactor<State, Event, Value>,
+pub struct Store<State: Reducer, Value = State> {
+    reactor: Reactor<State, Value>,
 }
 
-impl<State, Event, Value> Store<State, Value, Event>
+impl<State, Value> Store<State, Value>
 where
     State: Reducer,
-    Event: Send,
     Value: From<State> + Send + 'static,
 {
     /// Creates a new `Store` with `state` as its initial state.
     pub fn with_initial(state: State) -> Self
     where
         State: Send + 'static,
-        Event: Into<<State as Reducer>::Action> + Send + 'static,
     {
         Self {
             reactor: Reactor::new(|| state),
@@ -36,7 +34,6 @@ where
     pub fn new<F>(from: F) -> Self
     where
         State: 'static,
-        Event: Into<<State as Reducer>::Action> + Send + 'static,
         F: (FnOnce() -> State) + Send + 'static,
     {
         Self {
@@ -52,7 +49,7 @@ where
     /// Calls the `Store`’s [`Reducer`][`crate::Reducer`] with `event`.
     ///
     /// `Event` are convertible into the `Reducer`’s `Action`s.
-    pub fn send(&self, event: impl Into<Event>) {
+    pub fn send(&self, event: impl Into<<State as Reducer>::Action>) {
         self.reactor.events.send(event.into())
     }
 

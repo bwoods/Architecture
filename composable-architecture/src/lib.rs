@@ -31,6 +31,5 @@ pub use derive_reducers::Reducers;
 
 pub use effects::{Effects, Interval};
 pub use effects::{Scheduler, Task};
-pub use effects::Sender;
 pub use reducer::Reducer;
 pub use store::Store;
