@@ -45,7 +45,7 @@ fn get_or_default_needs_no_registration_for_copy_types() {
 
 #[test]
 #[should_panic(expected = "was not registered")]
-fn default_dependency_panics_rather_than_constructing_itself_in_a_test() {
+fn default_dependency_panics_in_a_test() {
     #[derive(Default)]
     struct Counted;
 

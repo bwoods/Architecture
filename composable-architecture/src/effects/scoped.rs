@@ -1,6 +1,6 @@
 use crate::effects::Effects;
 use crate::effects::scheduler::{Scheduler, Task};
-use crate::effects::sender::{Handle, Sender};
+use crate::effects::sender::Sender;
 use futures::Future;
 use futures::FutureExt;
 use futures::Stream;
@@ -112,7 +112,9 @@ where
     type Event = Child;
 
     #[inline(always)]
-    fn sender(&self) -> Option<Handle<Child>> {
-        Some(self.0.sender()?.scope::<Child>())
+    fn sender(self) -> impl Fn(Self::Event) -> Result<(), ()> + Send {
+        let sender = self.0.sender();
+
+        move |event: Child| sender(event.into())
     }
 }

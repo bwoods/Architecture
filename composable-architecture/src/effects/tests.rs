@@ -98,7 +98,7 @@ fn at_yields_the_instant_then_the_action() {
 }
 
 #[test]
-fn a_task_is_cancelled_when_dropped_before_its_first_poll() {
+fn task_is_cancelled_when_dropped_before_its_first_poll() {
     let start = Instant::now();
     let collector = SchedulerEvents::new(start);
     collector.at(start + Duration::from_secs(5), Action::Tick);

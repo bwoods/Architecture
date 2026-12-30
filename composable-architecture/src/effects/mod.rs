@@ -1,7 +1,7 @@
 #![doc = include_str!("README.md")]
 
 pub use crate::effects::scheduler::{Interval, Scheduler, Task};
-pub use sender::{Handle, Sender};
+pub use sender::Sender;
 use futures::Stream;
 use futures::StreamExt;
 use futures::stream;
