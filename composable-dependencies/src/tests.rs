@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_dependency_is_visible_inside_its_scope() {
+fn dependency_is_visible_inside_its_scope() {
     with_dependency(true, || {
         let dependency = Dependency::<bool>::get();
 
@@ -12,13 +12,13 @@ fn a_dependency_is_visible_inside_its_scope() {
 }
 
 #[test]
-fn a_dependency_does_not_outlive_its_scope() {
+fn dependency_does_not_outlive_its_scope() {
     with_dependency(true, || {});
     assert!(Dependency::<bool>::get().is_none());
 }
 
 #[test]
-fn a_nested_scope_overrides_then_restores() {
+fn nested_scope_overrides_then_restores() {
     with_dependency(1u32, || {
         assert_eq!(*Dependency::<u32>::get().unwrap(), 1);
 
@@ -45,7 +45,7 @@ fn get_or_default_needs_no_registration_for_copy_types() {
 
 #[test]
 #[should_panic(expected = "was not registered")]
-fn default_dependency_panics_rather_than_constructing_itself_in_a_test() {
+fn default_dependency_panics_in_a_test() {
     #[derive(Default)]
     struct Counted;
 
