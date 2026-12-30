@@ -5,7 +5,6 @@ use futures::task::Poll;
 use futures::{Stream, pin_mut};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
-use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -14,12 +13,11 @@ use std::task::Context;
 use std::thread::{Builder, JoinHandle};
 use std::time::Instant;
 
-pub(crate) struct Reactor<State, T, R> {
-    marker: PhantomData<State>,
+pub(crate) struct Reactor<State: Reducer, R> {
     pub handle: JoinHandle<R>,
 
     /// external events…
-    pub events: Arc<Queue<T>>,
+    pub events: Arc<Queue<<State as Reducer>::Action>>,
     /// other (internal) reasons for the Reactor to…
     pub other: Arc<Queue<Reason>>,
 }
@@ -34,22 +32,20 @@ pub(crate) enum Reason {
     Sync(Instant, Arc<std::sync::Barrier>),
 }
 
-impl<State: Reducer, T, R> Reactor<State, T, R> {
+impl<State: Reducer, R> Reactor<State, R> {
     pub fn new<F>(with: F) -> Self
     where
         <State as Reducer>::Action: 'static,
         F: Send + (FnOnce() -> State) + 'static,
-        T: Send + Into<<State as Reducer>::Action> + 'static,
         R: Send + From<State> + 'static,
     {
         let wait = Wait::new();
-        let events = Queue::<T>::new(wait.clone());
+        let events = Queue::new(wait.clone());
         let other = Queue::new(wait.clone());
 
         let handle = Self::start(with, events.clone(), other.clone(), wait);
 
         Self {
-            marker: PhantomData,
             handle,
             other,
             events,
@@ -63,28 +59,23 @@ impl<State: Reducer, T, R> Reactor<State, T, R> {
 
     fn start<F>(
         initial: F,
-        events: Arc<Queue<T>>,
+        events: Arc<Queue<<State as Reducer>::Action>>,
         other: Arc<Queue<Reason>>,
         wait: Arc<Wait>,
     ) -> JoinHandle<R>
     where
         <State as Reducer>::Action: 'static,
         F: Send + (FnOnce() -> State) + 'static,
-        T: Send + Into<<State as Reducer>::Action> + 'static,
         R: Send + From<State> + 'static,
     {
         Builder::new()
             .stack_size(Self::STACK_SIZE)
             .name(std::any::type_name::<Self>().into())
             .spawn(move || {
-                // built on this thread, so reaching it costs no `Send`; a handle to it
-                // is only `Send` where the action is, which is `Sender`'s gate
-                let remote = Queue::new(wait.clone());
-
                 let mut state = Box::new(initial());
 
                 let now = Cell::new(Instant::now());
-                let effects = Inner::new(now.get(), remote.clone());
+                let effects = Inner::new(now.get(), Arc::downgrade(&events));
 
                 let mut tasks = BTreeMap::<
                     u64, // tasks ids are moved between collections, rather than the tasks themselves
@@ -99,12 +90,7 @@ impl<State: Reducer, T, R> Reactor<State, T, R> {
                 loop {
                     let span = tracing::trace_span!("reactor");
 
-                    for event in events.take() {
-                        Self::reduce(&mut state, event.into(), &effects);
-                    }
-
-                    // actions from other threads, after external events and before timers
-                    for action in remote.take() {
+                    for action in events.take() {
                         Self::reduce(&mut state, action, &effects);
                     }
 

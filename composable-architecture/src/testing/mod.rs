@@ -10,9 +10,11 @@ use std::time::{Duration, Instant};
 
 pub struct TestStore<State: Reducer>
 where
+    State: Clone + Debug,
     <State as Reducer>::Action: Debug,
+    <State as Reducer>::Action: Clone,
 {
-    reactor: Option<Reactor<Subject<State>, <State as Reducer>::Action, Subject<State>>>,
+    reactor: Option<Reactor<Subject<State>, Subject<State>>>,
     now: Cell<Instant>,
 
     audit: Receiver<(<State as Reducer>::Action, State)>,
@@ -108,7 +110,8 @@ where
 
 impl<State: Reducer> Drop for TestStore<State>
 where
-    <State as Reducer>::Action: Debug,
+    State: Clone + Debug,
+    <State as Reducer>::Action: Clone + Debug,
 {
     fn drop(&mut self) {
         let actions = self

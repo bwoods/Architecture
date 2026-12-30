@@ -10,9 +10,9 @@ enum Action {
 }
 
 #[allow(clippy::type_complexity)]
-struct SchedulerEvents {
+struct ScheduledEvents {
     now: Instant,
-    scheduled: RefCell<
+    events: RefCell<
         Vec<(
             Option<Instant>,
             Pin<Box<dyn Stream<Item = ControlFlow<Instant, Action>>>>,
@@ -20,22 +20,22 @@ struct SchedulerEvents {
     >,
 }
 
-impl SchedulerEvents {
+impl ScheduledEvents {
     fn new(now: Instant) -> Self {
         Self {
             now,
-            scheduled: RefCell::new(Vec::new()),
+            events: RefCell::new(Vec::new()),
         }
     }
 
     fn count(&self) -> usize {
-        self.scheduled.borrow().len()
+        self.events.borrow().len()
     }
 
     /// Polls the most recently scheduled stream up to `n` times
     fn poll_last_n(&self, n: usize) -> Vec<ControlFlow<Instant, Action>> {
-        let mut scheduled = self.scheduled.borrow_mut();
-        let (_, stream) = scheduled.last_mut().expect("nothing was scheduled");
+        let mut events = self.events.borrow_mut();
+        let (_, stream) = events.last_mut().expect("nothing was scheduled");
 
         let waker = futures::task::noop_waker();
         let mut context = Context::from_waker(&waker);
@@ -52,7 +52,7 @@ impl SchedulerEvents {
     }
 }
 
-impl Scheduler for SchedulerEvents {
+impl Scheduler for ScheduledEvents {
     type Item = Action;
 
     fn now(&self) -> Instant {
@@ -63,7 +63,7 @@ impl Scheduler for SchedulerEvents {
     where
         S: Stream<Item = ControlFlow<Instant, Action>> + 'static,
     {
-        self.scheduled.borrow_mut().push((None, Box::pin(stream)));
+        self.events.borrow_mut().push((None, Box::pin(stream)));
     }
 
     fn schedule_task<S>(&self, stream: S, when: Option<Instant>) -> Task
@@ -83,13 +83,13 @@ impl Scheduler for SchedulerEvents {
 #[test]
 fn at_yields_the_instant_then_the_action() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
+    let scheduled = ScheduledEvents::new(start);
     let when = start + Duration::from_secs(5);
-    let _task = collector.at(when, Action::Tick);
+    let _task = scheduled.at(when, Action::Tick);
 
-    assert_eq!(collector.count(), 1);
+    assert_eq!(scheduled.count(), 1);
     assert_eq!(
-        collector.poll_last_n(4),
+        scheduled.poll_last_n(4),
         [
             ControlFlow::Break(when),
             ControlFlow::Continue(Action::Tick),
@@ -100,22 +100,22 @@ fn at_yields_the_instant_then_the_action() {
 #[test]
 fn task_is_cancelled_when_dropped_before_its_first_poll() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
-    collector.at(start + Duration::from_secs(5), Action::Tick);
+    let scheduled = ScheduledEvents::new(start);
+    scheduled.at(start + Duration::from_secs(5), Action::Tick);
 
-    assert_eq!(collector.count(), 1);
-    assert_eq!(collector.poll_last_n(4), []);
+    assert_eq!(scheduled.count(), 1);
+    assert_eq!(scheduled.poll_last_n(4), []);
 }
 
 #[test]
 fn every_leading_sends_first_then_arms_the_next() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
+    let scheduled = ScheduledEvents::new(start);
     let duration = Duration::from_secs(1);
-    let _task = collector.every(Interval::Leading(duration), Action::Tick);
+    let _task = scheduled.every(Interval::Leading(duration), Action::Tick);
 
     assert_eq!(
-        collector.poll_last_n(4),
+        scheduled.poll_last_n(4),
         [
             ControlFlow::Continue(Action::Tick),
             ControlFlow::Break(start + duration),
@@ -128,12 +128,12 @@ fn every_leading_sends_first_then_arms_the_next() {
 #[test]
 fn every_trailing_waits_one_duration_before_the_first_action() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
+    let scheduled = ScheduledEvents::new(start);
     let duration = Duration::from_secs(1);
-    let _task = collector.every(Interval::Trailing(duration), Action::Tick);
+    let _task = scheduled.every(Interval::Trailing(duration), Action::Tick);
 
     assert_eq!(
-        collector.poll_last_n(3),
+        scheduled.poll_last_n(3),
         [
             ControlFlow::Break(start + duration),
             ControlFlow::Continue(Action::Tick),
@@ -145,21 +145,21 @@ fn every_trailing_waits_one_duration_before_the_first_action() {
 #[test]
 fn every_ends_when_the_interval_overflows() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
-    let _task = collector.every(Interval::Trailing(Duration::MAX), Action::Tick);
+    let scheduled = ScheduledEvents::new(start);
+    let _task = scheduled.every(Interval::Trailing(Duration::MAX), Action::Tick);
 
     // duration × n overflows, so there is no next instant
-    assert_eq!(collector.poll_last_n(4), []);
+    assert_eq!(scheduled.poll_last_n(4), []);
 }
 
 #[test]
 fn every_leading_sends_once_then_ends_when_the_interval_overflows() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
-    let _task = collector.every(Interval::Leading(Duration::MAX), Action::Tick);
+    let scheduled = ScheduledEvents::new(start);
+    let _task = scheduled.every(Interval::Leading(Duration::MAX), Action::Tick);
 
     assert_eq!(
-        collector.poll_last_n(4),
+        scheduled.poll_last_n(4),
         [ControlFlow::Continue(Action::Tick)]
     );
 }
@@ -167,56 +167,56 @@ fn every_leading_sends_once_then_ends_when_the_interval_overflows() {
 #[test]
 fn after_on_overflow_never_fires() {
     let start = Instant::now();
-    let collector = SchedulerEvents::new(start);
-    let _task = collector.after(Duration::MAX, Action::Tick);
+    let scheduled = ScheduledEvents::new(start);
+    let _task = scheduled.after(Duration::MAX, Action::Tick);
 
-    assert_eq!(collector.count(), 1);
-    assert_eq!(collector.poll_last_n(1), []); // pending forever; unlike `every`
+    assert_eq!(scheduled.count(), 1);
+    assert_eq!(scheduled.poll_last_n(1), []); // pending forever; unlike `every`
 }
 
 #[test]
 fn leading_debounce_drops_actions_inside_the_interval() {
     let start = Instant::now();
-    let mut collector = SchedulerEvents::new(start);
+    let mut scheduled = ScheduledEvents::new(start);
     let duration = Duration::from_secs(1);
     let mut previous = None;
 
-    collector.debounce(Action::Tick, &mut previous, Interval::Leading(duration));
+    scheduled.debounce(Action::Tick, &mut previous, Interval::Leading(duration));
     assert_eq!(previous.as_ref().unwrap().when, Some(start));
 
     // inside the interval: dropped, and `previous` is left alone
-    collector.debounce(Action::Tick, &mut previous, Interval::Leading(duration));
-    assert_eq!(collector.count(), 1);
+    scheduled.debounce(Action::Tick, &mut previous, Interval::Leading(duration));
+    assert_eq!(scheduled.count(), 1);
     assert_eq!(previous.as_ref().unwrap().when, Some(start));
 
     // outside the interval: sent
-    collector.now = start + duration;
-    collector.debounce(Action::Tick, &mut previous, Interval::Leading(duration));
-    assert_eq!(collector.count(), 2);
+    scheduled.now = start + duration;
+    scheduled.debounce(Action::Tick, &mut previous, Interval::Leading(duration));
+    assert_eq!(scheduled.count(), 2);
     assert_eq!(previous.as_ref().unwrap().when, Some(start + duration));
 }
 
 #[test]
 fn throttle_reschedules_around_an_unsent_action() {
     let start = Instant::now();
-    let mut collector = SchedulerEvents::new(start);
+    let mut scheduled = ScheduledEvents::new(start);
     let duration = Duration::from_secs(1);
     let mut previous = None;
 
     // no previous: Trailing waits a full duration
-    collector.throttle(Action::Tick, &mut previous, Interval::Trailing(duration));
+    scheduled.throttle(Action::Tick, &mut previous, Interval::Trailing(duration));
     assert_eq!(previous.as_ref().unwrap().when, Some(start + duration));
-    assert_eq!(collector.count(), 1);
+    assert_eq!(scheduled.count(), 1);
 
     // previous has not fired yet: replace it, keeping its instant
-    collector.now = start + duration / 2;
-    collector.throttle(Action::Tick, &mut previous, Interval::Trailing(duration));
+    scheduled.now = start + duration / 2;
+    scheduled.throttle(Action::Tick, &mut previous, Interval::Trailing(duration));
     assert_eq!(previous.as_ref().unwrap().when, Some(start + duration));
-    assert_eq!(collector.count(), 2);
+    assert_eq!(scheduled.count(), 2);
 
     // previous fired within the interval: push it out by one duration
-    collector.now = start + duration + duration / 2;
-    collector.throttle(Action::Tick, &mut previous, Interval::Trailing(duration));
+    scheduled.now = start + duration + duration / 2;
+    scheduled.throttle(Action::Tick, &mut previous, Interval::Trailing(duration));
     assert_eq!(previous.as_ref().unwrap().when, Some(start + duration * 2));
-    assert_eq!(collector.count(), 3);
+    assert_eq!(scheduled.count(), 3);
 }

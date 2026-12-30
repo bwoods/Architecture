@@ -1,11 +1,10 @@
 #![doc = include_str!("README.md")]
 
 pub use crate::effects::scheduler::{Interval, Scheduler, Task};
-pub use sender::Sender;
+use crate::store::wait::Queue;
 use futures::Stream;
 use futures::StreamExt;
 use futures::stream;
-use crate::store::wait::Queue;
 use scoped::Scoped;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
@@ -13,18 +12,17 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::pin::Pin;
-use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::rc::{Rc, Weak as RcWeak};
+use std::sync::Weak as ArcWeak;
 use std::time::Instant;
 
 mod scheduler;
 mod scoped;
-mod sender;
 
 #[cfg(test)]
 mod tests;
 
-pub trait Effects: Clone + Scheduler<Item = Self::Action> + Sender<Event = Self::Action> + 'static {
+pub trait Effects: Clone + Scheduler<Item = Self::Action> + 'static {
     type Action;
 
     /// An effect that sends an [`Action`][`Self::Action`] through
@@ -54,6 +52,10 @@ pub trait Effects: Clone + Scheduler<Item = Self::Action> + Sender<Event = Self:
     /// should be preferred.
     fn task<S: Stream<Item = <Self as Effects>::Action> + 'static>(&self, stream: S) -> Task;
 
+    /// A sender can be passed into other threads to [`send`][`crate::Store::send`]
+    /// zero or more [`Action`][`Self::Action`]s back into the `Store`’s [`Reducer`][`crate::Reducer`]
+    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send;
+
     /// Scopes the `Effects` down to one that sends child actions.
     #[inline(always)]
     fn scope<ChildAction>(&self) -> Scoped<Self, ChildAction>
@@ -74,19 +76,19 @@ pub(crate) struct Inner<Action> {
     pub timers: VecDeque<(Instant, u64)>,
     pub actions: VecDeque<Action>,
 
-    /// Actions arriving from other threads, drained beside `events`.
-    pub remote: Arc<Queue<Action>>,
+    /// `Store::send` and [`Sender`][crate::Sender] both push here.
+    pub events: ArcWeak<Queue<Action>>,
 }
 
 impl<Action> Inner<Action> {
-    pub fn new(now: Instant, remote: Arc<Queue<Action>>) -> Rc<RefCell<Self>> {
+    pub fn new(now: Instant, events: ArcWeak<Queue<Action>>) -> Rc<RefCell<Self>> {
         Rc::new(RefCell::new(Inner {
             next_id: Default::default(),
             now: Cell::new(now),
             tasks: Default::default(),
             timers: Default::default(),
             actions: Default::default(),
-            remote,
+            events,
         }))
     }
 
@@ -116,8 +118,26 @@ impl<Action> Inner<Action> {
 }
 
 #[doc(hidden)]
-impl<Action: 'static + Send> Effects for Weak<RefCell<Inner<Action>>> {
+impl<Action: 'static + Send> Effects for RcWeak<RefCell<Inner<Action>>> {
     type Action = Action;
+
+    #[inline]
+    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send {
+        let queue = self
+            .upgrade()
+            .map(|effects| effects.borrow().events.clone());
+
+        move |event: Action| match &queue {
+            Some(queue) => match queue.upgrade() {
+                Some(queue) => {
+                    queue.send(event);
+                    Ok(())
+                }
+                None => Err(()),
+            },
+            None => Err(()),
+        }
+    }
 
     fn action(&self, action: impl Into<Action>) {
         if let Some(effects) = self.upgrade() {
