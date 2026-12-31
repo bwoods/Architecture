@@ -11,10 +11,15 @@ And please only add new entries to the top of this list, right below the `# Unre
 
 ## Unreleased
 
+
+
+## 0.7.0 - 2026-12-30
+
 ### Added
 
-- A binary target has been added to covert SVG files into Rust functions that can be used to render them as `Shape`s.
+- A binary target has been added to convert SVG files into Rust functions that can be used to render them as `Shape`s.
 - `Dependency::get_or_default()` has been added for `Copy` types.
+- A `Scheduler` trait has been added to `Effects`.
 
 ### Changed
 
@@ -28,7 +33,7 @@ And please only add new entries to the top of this list, right below the `# Unre
 ### Fixed
 
 - Added a default stack size to `Store` threads. The same thread stack size is now used on all platforms. 
-- `Store` has been completely rebuilt over an explicit [`Reactor`](https://en.wikipedia.org/wiki/Reactor_pattern) implementation. This enables it to support  the needs of the `Scheduler` trait without spawning additional threads.
+- `Store` has been completely rebuilt over an explicit [`Reactor`](https://en.wikipedia.org/wiki/Reactor_pattern) implementation. This enables it to support the needs of the `Scheduler` trait without spawning additional threads.
 
 
 
