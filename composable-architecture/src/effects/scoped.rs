@@ -35,7 +35,7 @@ where
     type Action = Child;
 
     #[inline(always)]
-    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send {
+    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send + Sync {
         let sender = self.0.sender();
 
         move |event: Child| sender(event.into())

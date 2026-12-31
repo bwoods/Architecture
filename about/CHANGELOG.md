@@ -15,7 +15,7 @@ And please only add new entries to the top of this list, right below the `# Unre
 
 ### Changed
 
-- **Breaking:** `Action`s are now required to be `Semd`.
+- **Breaking:** `Action`s are now required to be `Send`.
 
 ### Removed
 

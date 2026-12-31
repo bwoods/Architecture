@@ -69,7 +69,7 @@ fn task_dropped_before_its_first_poll_sends_nothing() {
 }
 
 #[test]
-fn sender_pumps_an_action_from_another_thread() {
+fn sender_action_from_another_thread() {
     use crate::Store;
     use std::sync::mpsc::{Sender as Mailbox, channel};
     use std::time::Duration;
@@ -92,6 +92,9 @@ fn sender_pumps_an_action_from_another_thread() {
             match action {
                 Action::Start => {
                     let sender = send.clone().sender();
+
+                    fn assert_send_sync<T: Send + Sync>(_: &T) {}
+                    assert_send_sync(&sender); // compile-time assertion
 
                     std::thread::spawn(move || {
                         let _ = sender(Action::Ping);
@@ -135,7 +138,7 @@ fn sender_outliving_its_store_reports_failure() {
 
     #[allow(clippy::type_complexity)]
     struct State {
-        out: Mailbox<Box<dyn Fn(Action) -> Result<(), ()> + Send>>,
+        out: Mailbox<Box<dyn Fn(Action) -> Result<(), ()> + Send + Sync>>,
     }
 
     impl Reducer for State {

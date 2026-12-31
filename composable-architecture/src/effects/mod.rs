@@ -54,7 +54,7 @@ pub trait Effects: Clone + Scheduler<Item = Self::Action> + 'static {
 
     /// A sender can be passed into other threads to [`send`][`crate::Store::send`]
     /// zero or more [`Action`][`Self::Action`]s back into the `Store`’s [`Reducer`][`crate::Reducer`]
-    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send;
+    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send + Sync;
 
     /// Scopes the `Effects` down to one that sends child actions.
     #[inline(always)]
@@ -122,7 +122,7 @@ impl<Action: 'static + Send> Effects for RcWeak<RefCell<Inner<Action>>> {
     type Action = Action;
 
     #[inline]
-    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send {
+    fn sender(self) -> impl Fn(Self::Action) -> Result<(), ()> + Send + Sync {
         let queue = self
             .upgrade()
             .map(|effects| effects.borrow().events.clone());
