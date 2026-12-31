@@ -1,9 +1,11 @@
 #![doc = include_str!("README.md")]
 
 pub use crate::effects::scheduler::{Interval, Scheduler, Task};
+pub use sender::{Handle, Sender};
 use futures::Stream;
 use futures::StreamExt;
 use futures::stream;
+use crate::store::wait::Queue;
 use scoped::Scoped;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
@@ -12,15 +14,17 @@ use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::Instant;
 
 mod scheduler;
 mod scoped;
+mod sender;
 
 #[cfg(test)]
 mod tests;
 
-pub trait Effects: Clone + Scheduler<Item = Self::Action> + 'static {
+pub trait Effects: Clone + Scheduler<Item = Self::Action> + Sender<Event = Self::Action> + 'static {
     type Action;
 
     /// An effect that sends an [`Action`][`Self::Action`] through
@@ -69,16 +73,20 @@ pub(crate) struct Inner<Action> {
 
     pub timers: VecDeque<(Instant, u64)>,
     pub actions: VecDeque<Action>,
+
+    /// Actions arriving from other threads, drained beside `events`.
+    pub remote: Arc<Queue<Action>>,
 }
 
 impl<Action> Inner<Action> {
-    pub fn new(now: Instant) -> Rc<RefCell<Self>> {
+    pub fn new(now: Instant, remote: Arc<Queue<Action>>) -> Rc<RefCell<Self>> {
         Rc::new(RefCell::new(Inner {
             next_id: Default::default(),
             now: Cell::new(now),
             tasks: Default::default(),
             timers: Default::default(),
             actions: Default::default(),
+            remote,
         }))
     }
 
@@ -108,7 +116,7 @@ impl<Action> Inner<Action> {
 }
 
 #[doc(hidden)]
-impl<Action: 'static> Effects for Weak<RefCell<Inner<Action>>> {
+impl<Action: 'static + Send> Effects for Weak<RefCell<Inner<Action>>> {
     type Action = Action;
 
     fn action(&self, action: impl Into<Action>) {

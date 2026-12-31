@@ -3,7 +3,7 @@ pub(crate) use reactor::Reactor;
 pub(crate) use reactor::Reason;
 
 mod reactor;
-mod wait;
+pub(crate) mod wait;
 
 #[cfg(test)]
 mod tests;

@@ -11,6 +11,16 @@ And please only add new entries to the top of this list, right below the `# Unre
 
 ## Unreleased
 
+### Added
+
+### Changed
+
+- **Breaking:** `Action`s are now required to be `Semd`.
+
+### Removed
+
+### Fixed
+
 
 
 ## 0.7.0 - 2026-12-30
