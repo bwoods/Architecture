@@ -8,10 +8,6 @@ pub mod gpu;
 pub mod svg;
 
 /// A surface, or file format, that views may be rendered to.
-///
-/// ## Note
-/// If a `Dependency::<Transform>` is in scope, the `Output` is expected to
-/// transform its input accordingly.
 #[rustfmt::skip]
 pub trait Output: Sized {
     /// Sets up the uniform parameters of the following paths.
